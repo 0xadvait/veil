@@ -8,13 +8,14 @@ file, recording the pid so a later ``og-veil stop`` can terminate it. Pass
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
 import sys
 from pathlib import Path
 
-from veil.config import config_home
+from veil.config import ServerConfig, config_home, runtime_path
 
 
 def pid_path() -> Path:
@@ -38,8 +39,34 @@ def running_pid() -> int | None:
         os.kill(pid, 0)  # signal 0 just checks the process exists
     except OSError:
         path.unlink(missing_ok=True)  # stale pidfile
+        clear_runtime()  # and the config it recorded
         return None
     return pid
+
+
+def save_runtime(config: ServerConfig) -> None:
+    """Record the config the background server was started with."""
+    runtime_path().write_text(json.dumps(config.to_dict()))
+
+
+def clear_runtime() -> None:
+    runtime_path().unlink(missing_ok=True)
+
+
+def load_runtime() -> ServerConfig | None:
+    """Config of the running background server, or None if none is running.
+
+    Lets ``test``/``env``/``status`` point at whatever host/port the server was
+    actually started on instead of assuming the default. Returns None when no
+    server is running so callers fall back to the environment/defaults.
+    """
+    if running_pid() is None:
+        return None
+    try:
+        data = json.loads(runtime_path().read_text())
+    except (OSError, ValueError):
+        return None
+    return ServerConfig.from_dict(data)
 
 
 def start_background(serve_flags: list[str]) -> int:
@@ -75,6 +102,7 @@ def stop_background() -> int | None:
     except OSError:
         pass
     pid_path().unlink(missing_ok=True)
+    clear_runtime()
     return pid
 
 

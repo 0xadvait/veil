@@ -142,6 +142,18 @@ def serve(
     _start_server(config, foreground=foreground or skip_setup)
 
 
+def _client_config() -> ServerConfig:
+    """Config for commands that talk to the running server (``test``, ``env``).
+
+    Prefers the config the background server was actually started with — so a
+    server launched on a non-default port is reached automatically — and falls
+    back to the environment/defaults when nothing is running.
+    """
+    from veil.daemon import load_runtime
+
+    return load_runtime() or ServerConfig.from_env()
+
+
 def _config_flags(config: ServerConfig) -> list[str]:
     flags = ["--host", config.host, "--port", str(config.port)]
     if config.pinned_tee_id:
@@ -161,7 +173,7 @@ def _start_server(config: ServerConfig, *, foreground: bool) -> None:
         run_server(config)
         return
 
-    from veil.daemon import log_path, running_pid, start_background
+    from veil.daemon import log_path, running_pid, save_runtime, start_background
 
     try:
         pid = start_background(_config_flags(config))
@@ -173,6 +185,9 @@ def _start_server(config: ServerConfig, *, foreground: bool) -> None:
             click.echo("  Stop it with: og-veil stop")
             return
         raise click.ClickException(str(exc))
+    # Record where the server is listening so `test`/`env`/`status` find it
+    # without the caller having to re-specify the port.
+    save_runtime(config)
     click.secho(f"✓ OpenGradient Veil running in the background (pid {pid}).", fg="green")
     click.echo(f"  Base URL : {config.advertised_base_url()}")
     click.echo(f"  Logs     : {log_path()}")
@@ -252,7 +267,7 @@ def env_cmd() -> None:
     """Print the env vars to point your agent at OpenGradient Veil."""
     from veil.daemon import running_pid
 
-    config = ServerConfig.from_env()
+    config = _client_config()
     click.echo("Point your agent at OpenGradient Veil (one env var change):")
     click.secho(f"  export OPENAI_BASE_URL={config.advertised_base_url()}", bold=True)
     click.echo("  export OPENAI_API_KEY=og-veil   # ignored; your Chat session authenticates")
@@ -301,18 +316,35 @@ def login_cmd(app_url: str, no_browser: bool, manual: bool) -> None:
 @main.command(name="test")
 @click.argument("prompt", nargs=-1)
 @click.option("--model", default="gpt-4.1", show_default=True, help="Model to send the prompt to.")
-def test_cmd(prompt: tuple[str, ...], model: str) -> None:
+@click.option(
+    "--host", default=None, help="Override the host to reach (default: the running server's)."
+)
+@click.option(
+    "--port",
+    type=int,
+    default=None,
+    help="Override the port to reach (default: the running server's).",
+)
+def test_cmd(prompt: tuple[str, ...], model: str, host: str | None, port: int | None) -> None:
     """Send a one-off PROMPT to the running local server and print the reply.
 
     Posts to the localhost OpenAI-compatible endpoint — the same one your agent
     uses — so the background server must already be running (start it with
     ``og-veil``). The reply is verified TEE output.
+
+    By default this targets whatever host/port the running server was started on
+    (e.g. ``og-veil serve --port 11435``), so you don't have to remember it. Pass
+    ``--host``/``--port`` to point at a specific server instead.
     """
     import requests
 
     text = " ".join(prompt).strip() or "Say hello from a verified TEE in one short sentence."
 
-    config = ServerConfig.from_env()
+    config = _client_config()
+    if host:
+        config.host = host
+    if port:
+        config.port = port
     base_url = config.advertised_base_url()
     body = {"model": model, "messages": [{"role": "user", "content": text}]}
     try:
@@ -352,7 +384,7 @@ def status() -> None:
         session = Session.load()
     except AuthError as exc:
         raise click.ClickException(str(exc))
-    from veil.daemon import running_pid
+    from veil.daemon import load_runtime, running_pid
 
     from veil import __version__
 
@@ -365,7 +397,12 @@ def status() -> None:
         f"TEE registry : {cfg.tee_registry_address or '(none)'} @ {cfg.tee_registry_rpc_url or '(none)'}"
     )
     pid = running_pid()
-    click.echo(f"Background   : running (pid {pid})" if pid else "Background   : not running")
+    if pid:
+        running = load_runtime() or ServerConfig.from_env()
+        click.echo(f"Background   : running (pid {pid})")
+        click.echo(f"Base URL     : {running.advertised_base_url()}")
+    else:
+        click.echo("Background   : not running")
 
 
 def _update_command() -> list[str]:

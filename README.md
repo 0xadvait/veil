@@ -147,7 +147,7 @@ the local OpenAI-compatible server.
 | `og-veil stop` | Stop the background server. |
 | `og-veil restart` | Stop and start the background server — e.g. after `og-veil update`. |
 | `og-veil status` | Login + network config + whether the server is running. |
-| `og-veil test ["prompt"]` | Send a one-off prompt to the running server and print the verified reply. |
+| `og-veil test ["prompt"]` | Send a one-off prompt to the running server and print the verified reply. Automatically targets the port the server was started on; override with `--host`/`--port`. |
 | `og-veil update` | Update og-veil to the latest version. |
 | `og-veil login` | Authorize / re-authorize this device. |
 | `og-veil setup` | Re-run the setup wizard. |

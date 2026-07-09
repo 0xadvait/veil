@@ -96,6 +96,49 @@ def test_test_command_posts_prompt_to_localhost_and_prints_reply():
     assert "0xabc" in out.output
 
 
+def test_test_command_targets_running_servers_saved_port():
+    from veil.config import ServerConfig
+
+    resp = mock.MagicMock(status_code=200, headers={})
+    resp.json.return_value = {"choices": [{"message": {"content": "hi"}}]}
+    # Server was started on a non-default port; `test` should find it without
+    # the caller re-specifying anything.
+    with (
+        mock.patch("veil.daemon.load_runtime", return_value=ServerConfig(port=11435)),
+        mock.patch("requests.post", return_value=resp) as post,
+    ):
+        out = CliRunner().invoke(cli.main, ["test", "hi"])
+    assert out.exit_code == 0
+    assert post.call_args.args[0] == "http://127.0.0.1:11435/v1/chat/completions"
+
+
+def test_test_command_port_flag_overrides():
+    from veil.config import ServerConfig
+
+    resp = mock.MagicMock(status_code=200, headers={})
+    resp.json.return_value = {"choices": [{"message": {"content": "hi"}}]}
+    with (
+        mock.patch("veil.daemon.load_runtime", return_value=ServerConfig(port=11435)),
+        mock.patch("requests.post", return_value=resp) as post,
+    ):
+        out = CliRunner().invoke(cli.main, ["test", "--port", "11500", "hi"])
+    assert out.exit_code == 0
+    # Explicit --port wins over the running server's recorded port.
+    assert post.call_args.args[0] == "http://127.0.0.1:11500/v1/chat/completions"
+
+
+def test_start_server_records_runtime_config():
+    from veil.config import ServerConfig
+
+    with (
+        mock.patch("veil.daemon.start_background", return_value=4321),
+        mock.patch("veil.daemon.save_runtime") as save,
+    ):
+        cli._start_server(ServerConfig(port=11435), foreground=False)
+    assert save.called
+    assert save.call_args.args[0].port == 11435
+
+
 def test_test_command_reports_server_not_running():
     import requests
 

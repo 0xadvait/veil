@@ -9,7 +9,7 @@ the handful of local knobs the operator controls directly.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 
 # Relay endpoint on the chat-api (the OpenGradient OHTTP relay). The relay holds
@@ -36,6 +36,16 @@ def config_home() -> Path:
 
 def session_path() -> Path:
     return config_home() / "session.json"
+
+
+def runtime_path() -> Path:
+    """File recording the config the background server actually started with.
+
+    Written when the server is launched and removed when it stops, so client
+    commands (``test``, ``env``, ``status``) can discover the host/port the
+    server is really listening on instead of guessing the default.
+    """
+    return config_home() / "server.json"
 
 
 @dataclass
@@ -83,6 +93,23 @@ class ServerConfig:
     def advertised_base_url(self) -> str:
         """The ``/v1`` base URL to tell agents to use."""
         return f"http://{self.host}:{self.port}/v1"
+
+    def to_dict(self) -> dict:
+        """Serializable view used to persist the running server's config."""
+        return {
+            "host": self.host,
+            "port": self.port,
+            "expected_pcr_hash": self.expected_pcr_hash,
+            "pinned_tee_id": self.pinned_tee_id,
+            "pii_scrub": self.pii_scrub,
+            "tee_refresh_interval": self.tee_refresh_interval,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "ServerConfig":
+        """Rebuild from :meth:`to_dict`, ignoring unknown/missing keys."""
+        known = {f.name for f in fields(cls)}
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 def _env_bool(value: str | None) -> bool:

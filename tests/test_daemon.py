@@ -35,9 +35,42 @@ def test_start_writes_pidfile_and_stop_removes_it(home):
 
 def test_running_pid_clears_stale_pidfile(home):
     daemon.pid_path().write_text("999999")
+    daemon.runtime_path().write_text('{"port": 11500}')
     with mock.patch("os.kill", side_effect=OSError):  # process not found
         assert daemon.running_pid() is None
     assert not daemon.pid_path().exists()
+    # A dead server's recorded config must not linger and mislead `test`/`env`.
+    assert not daemon.runtime_path().exists()
+
+
+def test_save_and_load_runtime_roundtrip(home):
+    from veil.config import ServerConfig
+
+    daemon.save_runtime(ServerConfig(port=11500, pii_scrub=True))
+    daemon.pid_path().write_text("4321")
+    with mock.patch("os.kill"):  # pretend 4321 is alive
+        loaded = daemon.load_runtime()
+    assert loaded is not None
+    assert loaded.port == 11500
+    assert loaded.pii_scrub is True
+
+
+def test_load_runtime_returns_none_when_not_running(home):
+    from veil.config import ServerConfig
+
+    daemon.save_runtime(ServerConfig(port=11500))
+    # No pidfile → no running server → callers should fall back to env/defaults.
+    assert daemon.load_runtime() is None
+
+
+def test_stop_clears_recorded_runtime(home):
+    from veil.config import ServerConfig
+
+    daemon.save_runtime(ServerConfig(port=11500))
+    daemon.pid_path().write_text("4321")
+    with mock.patch("os.kill"):  # alive check + SIGTERM both succeed
+        assert daemon.stop_background() == 4321
+    assert not daemon.runtime_path().exists()
 
 
 def test_start_refuses_when_already_running(home):
