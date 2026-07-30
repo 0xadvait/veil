@@ -112,8 +112,21 @@ superseded ones), and `GET /v1/models` serves it to any agent that probes.
 Names are **bare** - send `claude-opus-5`, not `anthropic/claude-opus-5`. Earlier
 generations (`claude-opus-4-8`, `gpt-5.5`, `grok-4-1-fast`, `o3`, …) stay
 routable and stay listed, so an agent already configured for one keeps working.
-Image models are called like any other chat completion; the images come back on
-the response.
+
+**Image models are called like any other chat completion** and the images come
+back on the response — but note what the guarantee covers: the request is
+OHTTP-sealed exactly as a text prompt is, so the privacy story is unchanged,
+while the enclave's signature covers the assistant text, *not* the generated
+image bytes. Those ride out-of-band and are unsigned (see the SDK's
+`response_content_for_hash`). So `X-OpenGradient-Verified: true` on an
+image-generation response attests the exchange, not the pixels.
+
+**No video models.** Chat's Video Studio (Veo, Kling, Seedance, Wan) doesn't run
+over this path at all — those requests go to chat-api, which holds the
+fal/BytePlus/Atlas keys and calls those providers directly, with no enclave, no
+OHTTP and no signature anywhere in the chain. Listing them here would advertise
+a guarantee that doesn't exist. It needs the gateway to proxy video generation
+in-enclave first.
 
 ---
 

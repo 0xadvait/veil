@@ -310,7 +310,8 @@ def models(show_all: bool) -> None:
     ]
     if image:
         click.secho("\n  Image generation", bold=True)
-        click.echo("  Same /v1/chat/completions call; the images come back on the response.")
+        click.echo("  Same /v1/chat/completions call. The images come back on the response,")
+        click.echo("  outside the signed output hash -- the exchange is verified, not the pixels.")
         _print(image)
 
     if show_all:
