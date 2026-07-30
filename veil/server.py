@@ -16,23 +16,16 @@ from __future__ import annotations
 import logging
 
 from flask import Flask, Response, jsonify, request
-from opengradient import TEE_LLM, RelayError, VerificationError
+from opengradient import RelayError, VerificationError
 from opengradient.client.tee_verify import UnsupportedRequestError
 
+from veil import models
 from veil.config import ServerConfig
 from veil.gateway import Gateway, GatewayError
 from veil.pii import PiiSetupError
 from veil.session import AuthError, Session
 
 logger = logging.getLogger(__name__)
-
-# Model list for clients that probe /v1/models. Derived from the SDK's canonical
-# ``TEE_LLM`` enum so it stays in sync with the network as models are added or
-# retired — no hand-maintained copy to go stale. Each enum value is
-# ``provider/model``; callers (and the gateway) use the bare model name, which is
-# what the SDK sends over the wire (``model.split("/")[1]``). The gateway remains
-# the source of truth for what's actually routable; this is a convenience.
-_KNOWN_MODELS = [m.value.split("/", 1)[1] for m in TEE_LLM]
 
 
 def create_app(gateway: Gateway) -> Flask:
@@ -52,11 +45,17 @@ def create_app(gateway: Gateway) -> Flask:
 
     @app.get("/v1/models")
     def list_models():
+        # The catalog Veil advertises (see veil.models): the models the Chat app
+        # offers, plus anything else the SDK's enum knows about. The gateway is
+        # the source of truth for what's actually routable -- a model absent
+        # here is still forwarded if an agent asks for it -- so this listing
+        # errs on the side of completeness.
         return jsonify(
             {
                 "object": "list",
                 "data": [
-                    {"id": m, "object": "model", "owned_by": "opengradient"} for m in _KNOWN_MODELS
+                    {"id": m, "object": "model", "owned_by": models.owned_by(m)}
+                    for m in models.known_model_ids()
                 ],
             }
         )

@@ -50,7 +50,7 @@ from openai import OpenAI
 
 client = OpenAI()  # picks up the env vars above
 r = client.chat.completions.create(
-    model="claude-sonnet-4-6",
+    model="claude-sonnet-5",
     messages=[{"role": "user", "content": "Explain TEE attestation in one line."}],
 )
 print(r.choices[0].message.content)
@@ -75,7 +75,7 @@ With `og-veil` running, set a custom endpoint — either via the CLI:
 hermes config set model.provider custom
 hermes config set model.base_url http://127.0.0.1:11434/v1
 hermes config set OPENAI_API_KEY og-veil      # ignored; your Chat login authenticates
-hermes config set model.default claude-sonnet-4-6
+hermes config set model.default claude-sonnet-5
 ```
 
 …or by editing `~/.hermes/config.yaml` directly:
@@ -90,6 +90,30 @@ model:
 
 Now `hermes` runs against attested, end-to-end-encrypted inference with no other
 changes. Confirm it's flowing through the enclave with `og-veil status`.
+
+## Models
+
+The same lineup [OpenGradient Chat](https://chat.opengradient.ai) offers, reached
+through the same verified TEE path. `og-veil models` prints it (add `--all` for
+superseded ones), and `GET /v1/models` serves it to any agent that probes.
+
+| Provider | Models |
+|----------|--------|
+| Anthropic | `claude-haiku-4-5`, `claude-sonnet-5`, `claude-opus-5`, `claude-fable-5` |
+| OpenAI | `gpt-4.1-nano`, `gpt-5-mini`, `gpt-5`, `gpt-5.6-luna`, `gpt-5.6-terra`, `gpt-5.6-sol` |
+| Google | `gemini-3.6-flash`, `gemini-3.5-flash-lite`, `gemini-2.5-pro`, `gemini-2.5-flash-lite` |
+| xAI | `grok-4.5`, `grok-4.3`, `grok-4-fast`, `grok-4` |
+| DeepSeek | `deepseek-v4-flash`, `deepseek-v4-pro` |
+| ByteDance | `seed-2.0-lite`, `seed-1.8`, `seed-1.6` |
+| Nous Research | `hermes-4-405b`, `hermes-4-70b` |
+| Z.ai | `glm-5.2` |
+| Image generation | `gpt-image-2`, `gemini-3.1-flash-image`, `seedream-5.0-lite`, `seedance-4.5`, `glm-image` |
+
+Names are **bare** - send `claude-opus-5`, not `anthropic/claude-opus-5`. Earlier
+generations (`claude-opus-4-8`, `gpt-5.5`, `grok-4-1-fast`, `o3`, …) stay
+routable and stay listed, so an agent already configured for one keeps working.
+Image models are called like any other chat completion; the images come back on
+the response.
 
 ---
 
@@ -147,7 +171,8 @@ the local OpenAI-compatible server.
 | `og-veil stop` | Stop the background server. |
 | `og-veil restart` | Stop and start the background server — e.g. after `og-veil update`. |
 | `og-veil status` | Login + network config + whether the server is running. |
-| `og-veil test ["prompt"]` | Send a one-off prompt to the running server and print the verified reply. Automatically targets the port the server was started on; override with `--host`/`--port`. |
+| `og-veil test ["prompt"]` | Send a one-off prompt to the running server and print the verified reply. Automatically targets the port the server was started on; override with `--host`/`--port`. Pick a model with `--model`. |
+| `og-veil models [--all]` | List the models you can send, grouped by provider. |
 | `og-veil update` | Update og-veil to the latest version. |
 | `og-veil login` | Authorize / re-authorize this device. |
 | `og-veil setup` | Re-run the setup wizard. |

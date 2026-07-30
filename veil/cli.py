@@ -14,6 +14,7 @@ import sys
 import click
 
 from veil.config import DEFAULT_APP_URL, ServerConfig
+from veil.models import DEFAULT_MODEL
 from veil.session import AuthError, Session, login, login_manual
 
 
@@ -276,20 +277,53 @@ def env_cmd() -> None:
 
 
 @main.command()
-def models() -> None:
+@click.option(
+    "-a",
+    "--all",
+    "show_all",
+    is_flag=True,
+    help="Also show superseded models and any extras the SDK knows about.",
+)
+def models(show_all: bool) -> None:
     """List the models available through OpenGradient Veil.
 
-    Derived from the SDK's canonical ``TEE_LLM`` enum — the same source the
-    local server uses for ``GET /v1/models`` — so it stays in sync with the
-    network as models are added or retired.
+    The same lineup the OpenGradient Chat app offers, grouped by provider. Names
+    printed here are what an agent puts in its ``model`` field.
     """
-    from opengradient import TEE_LLM
+    from veil import models as catalog
 
-    # Each enum value is ``provider/model``; agents send the bare model name.
-    names = sorted(m.value.split("/", 1)[1] for m in TEE_LLM)
+    def _print(entries: list[catalog.Model]) -> None:
+        width = max(len(m.id) for m in entries)
+        for model in entries:
+            suffix = "  (superseded)" if model.legacy else ""
+            click.echo(f"    {model.id.ljust(width)}  {model.description}{suffix}")
+
     click.echo("Models available through OpenGradient Veil:")
-    for name in names:
-        click.echo(f"  {name}")
+    for label, entries in catalog.by_provider(include_legacy=show_all):
+        click.secho(f"\n  {label}", bold=True)
+        _print(entries)
+
+    image = [
+        model
+        for _label, entries in catalog.by_provider(include_legacy=show_all, kind=catalog.IMAGE)
+        for model in entries
+    ]
+    if image:
+        click.secho("\n  Image generation", bold=True)
+        click.echo("  Same /v1/chat/completions call; the images come back on the response.")
+        _print(image)
+
+    if show_all:
+        # Older generations the Chat app has retired from its UI. Still routable,
+        # and still valid on an agent config that already names one.
+        curated = {m.id for m in catalog.CATALOG}
+        extra = [m for m in catalog.known_model_ids() if m not in curated]
+        if extra:
+            click.secho("\n  Also routable", bold=True)
+            for name in extra:
+                click.echo(f"    {name}")
+    else:
+        click.echo("\nRun `og-veil models --all` to include superseded models.")
 
 
 @main.command(name="login")
@@ -315,7 +349,12 @@ def login_cmd(app_url: str, no_browser: bool, manual: bool) -> None:
 
 @main.command(name="test")
 @click.argument("prompt", nargs=-1)
-@click.option("--model", default="gpt-4.1", show_default=True, help="Model to send the prompt to.")
+@click.option(
+    "--model",
+    default=DEFAULT_MODEL,
+    show_default=True,
+    help="Model to send the prompt to (see `og-veil models`).",
+)
 @click.option(
     "--host", default=None, help="Override the host to reach (default: the running server's)."
 )

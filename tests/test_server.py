@@ -11,6 +11,7 @@ from __future__ import annotations
 from opengradient import RelayError, VerificationError, VerifiedChatResponse
 from opengradient.client.tee_verify import TeeProof
 
+from veil import models
 from veil.server import create_app
 
 
@@ -139,3 +140,18 @@ def test_models_and_health():
     health = client.get("/health").get_json()
     assert health["status"] == "ok"
     assert health["active_tee_id"] == "0xabc"
+
+
+def test_models_lists_the_advertised_catalog_in_openai_shape():
+    client = _client(_StubGateway())
+    data = client.get("/v1/models").get_json()["data"]
+
+    assert [m["id"] for m in data] == models.known_model_ids()
+    assert all(m["object"] == "model" for m in data)
+    by_id = {m["id"]: m for m in data}
+    # Bare wire names, and the provider is reported as the owner.
+    assert "/" not in "".join(by_id)
+    assert by_id["claude-opus-5"]["owned_by"] == "anthropic"
+    # Superseded models stay listed: an agent already configured for one must
+    # keep working after it drops out of the Chat app's UI.
+    assert "claude-opus-4-8" in by_id

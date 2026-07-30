@@ -65,14 +65,29 @@ def test_env_prints_env_vars():
     assert result.exit_code == 0
 
 
-def test_models_lists_known_models():
+def test_models_lists_the_catalog_grouped_by_provider():
     result = CliRunner().invoke(cli.main, ["models"])
     assert result.exit_code == 0
-    # Should print at least one model name derived from the SDK's TEE_LLM enum.
+    assert "Anthropic" in result.output
+    assert "claude-opus-5" in result.output
+    assert "hermes-4-405b" in result.output
+    # Superseded models are held back for --all.
+    assert "claude-opus-4-8" not in result.output
+
+
+def test_models_all_adds_superseded_and_sdk_only_models():
+    result = CliRunner().invoke(cli.main, ["models", "--all"])
+    assert result.exit_code == 0
+    assert "claude-opus-4-8" in result.output
+    # An id only the SDK's enum knows about still gets listed.
     from opengradient import TEE_LLM
 
-    sample = next(iter(TEE_LLM)).value.split("/", 1)[1]
-    assert sample in result.output
+    from veil import models as catalog
+
+    curated = {m.id for m in catalog.CATALOG}
+    sdk_only = sorted({m.value.split("/", 1)[1] for m in TEE_LLM} - curated)
+    if sdk_only:
+        assert sdk_only[0] in result.output
 
 
 def test_test_command_posts_prompt_to_localhost_and_prints_reply():
